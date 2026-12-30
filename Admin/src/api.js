@@ -1,0 +1,3 @@
+const API='/api/index.php?route='
+let token
+export async function api(route,method='GET',body){if(method!=='GET'&&!token){const s=await api('session');token=s.csrf}const r=await fetch(API+encodeURIComponent(route),{method,credentials:'include',headers:{'Content-Type':'application/json',...(token?{'X-CSRF-Token':token}:{})},body:body?JSON.stringify(body):undefined});if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Store API is not connected. Configure PHP/MySQL to use live administration.');const data=await r.json();if(data.csrf)token=data.csrf;if(!r.ok)throw Error(data.error||'Request failed');return data}

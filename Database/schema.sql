@@ -1,0 +1,166 @@
+-- Prime Jackets · MySQL 8 / MariaDB 10.6+ · Hostinger phpMyAdmin
+-- Select your existing Hostinger database first. This script never drops data.
+SET NAMES utf8mb4;
+SET time_zone = '+00:00';
+
+CREATE TABLE IF NOT EXISTS users (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ name VARCHAR(80) NOT NULL,
+ email VARCHAR(190) NOT NULL UNIQUE,
+ password_hash VARCHAR(255) NOT NULL,
+ role ENUM('customer','admin') NOT NULL DEFAULT 'customer',
+ session_version INT UNSIGNED NOT NULL DEFAULT 0,
+ address_json LONGTEXT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS categories (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ slug VARCHAR(190) NOT NULL UNIQUE,
+ name VARCHAR(255) NOT NULL,
+ menu_group VARCHAR(80) NOT NULL,
+ description TEXT NULL,
+ sort_order INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS products (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ slug VARCHAR(190) NOT NULL UNIQUE,
+ name VARCHAR(255) NOT NULL,
+ price DECIMAL(10,2) NOT NULL,
+ original_price DECIMAL(10,2) NOT NULL,
+ image VARCHAR(1024) NOT NULL,
+ images_json LONGTEXT NOT NULL,
+ description TEXT NULL,
+ full_description MEDIUMTEXT NULL,
+ specifications_json LONGTEXT NOT NULL,
+ sizes_json LONGTEXT NOT NULL,
+ gender VARCHAR(20) NOT NULL DEFAULT 'Men',
+ color VARCHAR(30) NOT NULL DEFAULT 'Black',
+ material VARCHAR(80) NOT NULL DEFAULT 'Real leather',
+ rating DECIMAL(3,2) NOT NULL DEFAULT 0,
+ reference_review_count INT UNSIGNED NOT NULL DEFAULT 0,
+ stock INT UNSIGNED NOT NULL DEFAULT 30,
+ active TINYINT(1) NOT NULL DEFAULT 1,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX idx_products_active (active),
+ INDEX idx_products_price (price),
+ CONSTRAINT chk_product_price CHECK (price >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS product_categories (
+ product_id BIGINT UNSIGNED NOT NULL,
+ category_id BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY (product_id, category_id),
+ FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+ FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS coupons (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ code VARCHAR(40) NOT NULL UNIQUE,
+ amount DECIMAL(10,2) NOT NULL,
+ minimum_subtotal DECIMAL(10,2) NOT NULL,
+ active TINYINT(1) NOT NULL DEFAULT 1,
+ expires_at DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO coupons (code,amount,minimum_subtotal) VALUES ('XMAS10',10.00,150.00)
+ON DUPLICATE KEY UPDATE code=VALUES(code);
+
+CREATE TABLE IF NOT EXISTS orders (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ order_number VARCHAR(40) NOT NULL UNIQUE,
+ idempotency_key CHAR(64) NOT NULL UNIQUE,
+ user_id BIGINT UNSIGNED NULL,
+ email VARCHAR(190) NOT NULL,
+ customer_name VARCHAR(190) NOT NULL,
+ phone VARCHAR(40) NOT NULL,
+ billing_json LONGTEXT NOT NULL,
+ shipping_json LONGTEXT NOT NULL,
+ notes TEXT NULL,
+ subtotal DECIMAL(10,2) NOT NULL,
+ discount DECIMAL(10,2) NOT NULL DEFAULT 0,
+ shipping DECIMAL(10,2) NOT NULL DEFAULT 0,
+ total DECIMAL(10,2) NOT NULL,
+ currency CHAR(3) NOT NULL DEFAULT 'USD',
+ coupon_code VARCHAR(40) NULL,
+ payment_method VARCHAR(40) NOT NULL DEFAULT 'bank_transfer',
+ payment_status ENUM('unpaid','paid','refunded') NOT NULL DEFAULT 'unpaid',
+ status ENUM('pending','on_hold','processing','shipped','completed','cancelled') NOT NULL DEFAULT 'on_hold',
+ tracking_number VARCHAR(190) NULL,
+ carrier VARCHAR(100) NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+ INDEX idx_order_email (email), INDEX idx_order_status (status), INDEX idx_order_date (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS order_items (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ order_id BIGINT UNSIGNED NOT NULL,
+ product_id BIGINT UNSIGNED NULL,
+ product_name VARCHAR(255) NOT NULL,
+ product_image VARCHAR(1024) NULL,
+ size VARCHAR(50) NOT NULL,
+ material VARCHAR(80) NOT NULL,
+ measurements TEXT NULL,
+ quantity INT UNSIGNED NOT NULL,
+ unit_price DECIMAL(10,2) NOT NULL,
+ line_total DECIMAL(10,2) NOT NULL,
+ FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+ FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL,
+ CONSTRAINT chk_order_quantity CHECK (quantity > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS contact_messages (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ type ENUM('contact','callback') NOT NULL DEFAULT 'contact',
+ name VARCHAR(100) NOT NULL,
+ email VARCHAR(190) NOT NULL,
+ phone VARCHAR(40) NULL,
+ subject VARCHAR(255) NOT NULL,
+ message TEXT NOT NULL,
+ status ENUM('new','read','resolved') NOT NULL DEFAULT 'new',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS reviews (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ product_id BIGINT UNSIGNED NOT NULL,
+ user_id BIGINT UNSIGNED NULL,
+ name VARCHAR(100) NOT NULL,
+ email VARCHAR(190) NOT NULL,
+ rating TINYINT UNSIGNED NOT NULL,
+ review TEXT NOT NULL,
+ status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+ CONSTRAINT chk_review_rating CHECK (rating BETWEEN 1 AND 5)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS password_resets (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT UNSIGNED NOT NULL,
+ token_hash CHAR(64) NOT NULL UNIQUE,
+ expires_at DATETIME NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS rate_limits (
+ bucket CHAR(64) NOT NULL PRIMARY KEY,
+ attempts INT UNSIGNED NOT NULL DEFAULT 1,
+ window_started DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT UNSIGNED NULL,
+ action VARCHAR(80) NOT NULL,
+ resource_id BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

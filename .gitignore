@@ -1,0 +1,12 @@
+node_modules/
+Frontend/dist/
+Admin/dist/
+release/
+.env
+.env.local
+api/config.local.php
+api/storage/
+test-results/
+playwright-report/
+*.log
+.vercel/
